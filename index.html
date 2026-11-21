@@ -57,14 +57,16 @@ p{line-height:1.5}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .pulse{animation:pulse 1.5s infinite}
 @keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.pulse,.stage.shake{animation:none}}
+.pop{animation:popin .35s ease-out}
+@keyframes popin{0%{transform:scale(.3)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.pulse,.stage.shake,.pop{animation:none}}
 .dropzone{cursor:pointer}
 .dropzone.hover rect{stroke:var(--in1);stroke-width:4}
 .armed .dropzone rect{stroke-width:4}
 .fb{min-height:26px;font-weight:700;margin-top:10px}
 .hint{font-size:.8rem;color:var(--muted);min-height:18px}
 .hint.guide{margin-top:4px}
-.opts{display:flex;justify-content:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.opts{display:flex;justify-content:center;gap:24px;margin-top:12px;flex-wrap:wrap}
 .opt{background:var(--btn);color:var(--on);border-radius:12px;padding:10px 6px;font-weight:700;width:84px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y;box-shadow:0 3px 8px rgba(0,0,0,.2)}
 .opt svg{width:54px;height:48px}
 .opt.sel{outline:4px solid var(--in1);transform:translateY(-4px)}
@@ -78,8 +80,9 @@ p{line-height:1.5}
   <div id="s-intro" class="screen on">
     <h2>🧐 논리 게이트 학습하기</h2>
     <p>문제를 풀기 전에 게이트의 기호와 규칙을 기억하세요.</p>
+    <p class="tip" style="margin:0 0 8px">🔒 마지막 문제(5번)에서는 힌트가 잠겨요. 게이트 규칙을 꼭 기억하세요!</p>
     <div id="gate-cards"></div>
-    <button class="btn" onclick="startLevel()">문제 풀기 🚀</button>
+    <button class="btn" id="go" onclick="resume()">문제 풀기 🚀</button>
   </div>
 
   <div id="s-quiz" class="screen">
@@ -108,8 +111,11 @@ p{line-height:1.5}
 
 <script>
 const ST='stroke-width="3" stroke-linecap="round" stroke-linejoin="round"';
+const NS='http://www.w3.org/2000/svg';
 function buildGate(g,w,h,ar,c){
   const m=h/2,yT=h*.2,yB=h*.8,S=`stroke="${c}" ${ST}`;
+  if(g==='NOT'){const x0=w*.16,xt=w*.7;
+    return `<path d="M${x0},${yT-2} L${x0},${yB+2} L${xt},${m} Z" fill="none" ${S}/><circle cx="${xt+5}" cy="${m}" r="5" fill="none" ${S}/><line x1="0" y1="${m}" x2="${x0}" y2="${m}" ${S}/><line x1="${xt+10}" y1="${m}" x2="${w}" y2="${m}" ${S}/>`;}
   if(g==='AND'){const mx=w*.4,rx=w*.36,ry=(yB-yT)/2;
     return `<path d="M0,${yT} L${mx},${yT} A${rx},${ry} 0 0 1 ${mx},${yB} L0,${yB} Z" fill="none" ${S}/><line x1="${mx+rx}" y1="${m}" x2="${w}" y2="${m}" ${S}/>`;}
   const xor=g==='XOR',dx=xor?w*.07:0,cu=w*.16,bx=w*.76;
@@ -123,19 +129,30 @@ const icon=(g,cls)=>`<svg class="${cls}" viewBox="-4 -4 74 68">${buildGate(g,66,
 const GATES=[
  ['AND','두 입력이 <span class="hl">모두 1일 때만</span> 결과가 1이 됩니다.'],
  ['OR','두 입력 중 <span class="hl">하나라도 1이면</span> 결과가 1이 됩니다.'],
- ['XOR','두 입력이 <span class="hl">서로 다를 때만</span> 결과가 1이 됩니다. (같으면 0)']];
+ ['XOR','두 입력이 <span class="hl">서로 다를 때만</span> 결과가 1이 됩니다. (같으면 0)'],
+ ['NOT','입력을 <span class="hl">뒤집습니다</span>. (1→0, 0→1) 입력선이 1개인 칸에만 들어가요.']];
 const gateCard=([g,t],cls)=>`${icon(g,cls)}<div><strong>${g} 게이트</strong><br>${t}</div>`;
 document.getElementById('gate-cards').innerHTML=GATES.map(x=>`<div class="gcard">${gateCard(x,'ico')}</div>`).join('');
 
 // ---- 논리 ----
-const fn=(g,a,b)=>g==='AND'?(a&b):g==='OR'?(a|b):(a^b);
+const fn=(g,a,b)=>g==='AND'?(a&b):g==='OR'?(a|b):g==='XOR'?(a^b):1-a;
+const I3=[['A',40,30],['B',40,80],['C',40,130]],I4=[['A',40,28],['B',40,78],['C',40,128],['D',40,178]];
 const TPL={
- // 게이트 2개: 입력 3개
- T4:{H:135,in:[['A',40,30],['B',40,66],['C',40,102]],slots:[{x:110,y:18,src:['i0','i1'],name:'왼쪽'},{x:240,y:54,src:['s0','i2'],name:'오른쪽'}],out:[372,84]},
- T5:{H:135,in:[['A',40,30],['B',40,66],['C',40,102]],slots:[{x:110,y:54,src:['i1','i2'],name:'왼쪽'},{x:240,y:18,src:['i0','s0'],name:'오른쪽'}],out:[372,48]},
- // 게이트 3개: 입력 4개
- T6:{H:176,in:[['A',40,28],['B',40,64],['C',40,110],['D',40,146]],slots:[{x:100,y:16,src:['i0','i1'],name:'왼쪽 위'},{x:100,y:98,src:['i2','i3'],name:'왼쪽 아래'},{x:230,y:57,src:['s0','s1'],name:'오른쪽'}],out:[372,87]}};
-const L={n:5,tpls:['T4','T5'],last:['T6'],pool:['AND','OR','XOR'],max:4,maxLast:12};
+ // 게이트 1개
+ T1:{H:110,in:[['A',40,30],['B',40,80]],slots:[{x:180,y:24,src:['i0','i1'],name:'게이트'}],out:[372,54]},
+ // 게이트 2개
+ T4:{H:160,in:I3,slots:[{x:110,y:18,src:['i0','i1'],name:'왼쪽'},{x:240,y:82,src:['s0','i2'],name:'오른쪽'}],out:[372,112]},
+ T5:{H:160,in:I3,slots:[{x:110,y:70,src:['i1','i2'],name:'왼쪽'},{x:240,y:18,src:['i0','s0'],name:'오른쪽'}],out:[372,48]},
+ T7:{H:120,in:[['A',40,30],['B',40,80]],slots:[{x:100,y:0,src:['i0'],name:'왼쪽'},{x:230,y:30,src:['s0','i1'],name:'오른쪽'}],out:[372,60]},
+ T8:{H:110,in:[['A',40,30],['B',40,80]],slots:[{x:100,y:24,src:['i0','i1'],name:'왼쪽'},{x:230,y:24,src:['s0'],name:'오른쪽'}],out:[372,54]},
+ // 게이트 3개
+ T6:{H:176,in:I4,slots:[{x:100,y:16,src:['i0','i1'],name:'왼쪽 위'},{x:100,y:98,src:['i2','i3'],name:'왼쪽 아래'},{x:230,y:57,src:['s0','s1'],name:'오른쪽'}],out:[372,87]},
+ T9:{H:160,in:I3,slots:[{x:100,y:0,src:['i0'],name:'왼쪽 위'},{x:100,y:68,src:['i1','i2'],name:'왼쪽 아래'},{x:230,y:24,src:['s0','s1'],name:'오른쪽'}],out:[372,54]},
+ // 게이트 4개
+ T12:{H:206,in:[...I4,['E',240,170]],slots:[{x:85,y:16,src:['i0','i1'],name:'왼쪽 위'},{x:85,y:116,src:['i2','i3'],name:'왼쪽 아래'},{x:190,y:64,src:['s0','s1'],name:'가운데'},{x:290,y:64,src:['s2','i4'],name:'오른쪽'}],out:[385,94]}};
+// 문제별 회로: 1번 게이트1개, 2·3번 게이트2개, 4번 게이트3개, 5번 게이트4개
+const LV=[['T1'],['T4','T5'],['T7','T8'],['T9'],['T12']];   // NOT은 3·4번 문제에만
+const MAXS=[3,4,4,12,3],BIN=['AND','OR','XOR'];
 
 function evalQ(t,ins,gs){
   const v={};ins.forEach((x,i)=>v['i'+i]=x);
@@ -144,76 +161,145 @@ function evalQ(t,ins,gs){
 }
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const combos=ls=>ls.reduce((acc,l)=>acc.flatMap(a=>l.map(x=>[...a,x])),[[]]);
-function makeQ(seen,tpls,max){
-  let q;
-  for(let tr=0;tr<200;tr++){
+function makeQ(seen,tpls,max,minZ){   // minZ: 입력에 들어갈 0의 최소 개수
+  let best=null;
+  for(let tr=0;tr<600;tr++){
     const t=rnd(tpls),T=TPL[t];
-    const lists=T.slots.map(()=>L.pool);
+    const lists=T.slots.map(s=>s.src.length===1?['NOT']:BIN);
     const ins=T.in.map(()=>Math.random()<.5?1:0);
+    if(ins.filter(x=>!x).length<minZ)continue;
     const hidden=lists.map(rnd),out=evalQ(t,ins,hidden);
+    if(seen.has(t+ins.join('')+out))continue;
     const all=combos(lists).filter(c=>evalQ(t,ins,c)===out);
-    q={t,ins,out,sols:all.length,ans:rnd(all),pool:[...new Set(lists.flat())]};
-    const sig=t+ins.join('')+out;
-    if(all.length<=max&&!seen.has(sig)){seen.add(sig);return q;}
+    const q={t,ins,out,sols:all.length,ans:rnd(all),pool:[...new Set(lists.flat())]};
+    if(!best||q.sols<best.sols)best=q;
+    if(q.sols<=max)break;
   }
-  return q;
+  seen.add(best.t+best.ins.join('')+best.out);return best;
 }
 
 // ---- 렌더링 ----
 const BW=20;
+let PT={};
 function badge(v,x,y){
   return `<rect x="${x-BW}" y="${y-15}" width="${BW*2}" height="30" rx="8" fill="${v?'var(--in1)':'var(--card)'}" stroke="${v?'var(--in1)':'var(--line)'}" stroke-width="2"/><text x="${x}" y="${y+7}" text-anchor="middle" font-size="19" font-weight="700" fill="${v?'var(--on)':'var(--muted)'}">${v}</text>`;
 }
-function wire(a,b){const xm=(a[0]+b[0])/2;return `<path d="M${a[0]} ${a[1]}H${xm}V${b[1]}H${b[0]}" fill="none" stroke="var(--wire)" stroke-width="3" stroke-linejoin="round"/>`;}
+function wd(a,b){const xm=(a[0]+b[0])/2;return `M${a[0]} ${a[1]}H${xm}V${b[1]}H${b[0]}`;}
+function wire(a,b){return `<path d="${wd(a,b)}" fill="none" stroke="var(--wire)" stroke-width="3" stroke-linejoin="round"/>`;}
+const pinY=(sl,k)=>sl.y+(sl.src.length===1?30:(k?48:12));
 function renderCircuit(q){
-  const T=TPL[q.t],pt={};let s=`<svg viewBox="0 0 420 ${T.H}" role="img" aria-label="논리 회로">`;
+  const T=TPL[q.t],pt={};let s=`<svg viewBox="0 -28 420 ${T.H+28}" role="img" aria-label="논리 회로">`;
   T.in.forEach(([l,x,y],i)=>pt['i'+i]=[x+BW,y]);
   T.slots.forEach((sl,k)=>pt['s'+k]=[sl.x+66,sl.y+30]);
-  T.slots.forEach(sl=>sl.src.forEach((r,k)=>{const ar=sl.src.length;s+=wire(pt[r],[sl.x,sl.y+(ar===1?30:(k?48:12))]);}));
+  T.slots.forEach(sl=>sl.src.forEach((r,k)=>{s+=wire(pt[r],[sl.x,pinY(sl,k)]);}));
   const [ox,oy]=T.out;
   s+=wire(pt['s'+(T.slots.length-1)],[ox-21,oy]);
   T.in.forEach(([l,x,y],i)=>s+=badge(q.ins[i],x,y));
   T.slots.forEach((sl,k)=>s+=`<g class="dropzone" data-i="${k}" data-ar="${sl.src.length}" transform="translate(${sl.x},${sl.y})"><rect width="66" height="60" rx="8"/></g>`);
   s+=`<circle cx="${ox}" cy="${oy}" r="21" fill="${q.out?'var(--in1)':'var(--card)'}" stroke="var(--accent)" stroke-width="3"/><text x="${ox}" y="${oy+8}" text-anchor="middle" font-size="22" font-weight="700" fill="${q.out?'var(--on)':'var(--muted)'}">${q.out}</text><text x="${ox}" y="${oy+42}" text-anchor="middle" font-size="12" fill="var(--muted)">결과</text></svg>`;
+  PT=pt;
   return s;
 }
 function drawSlot(dz,gate,state){
   const r=dz.querySelector('rect');dz.querySelectorAll('.dz').forEach(e=>e.remove());
   if(!gate){
     r.setAttribute('class','pulse');r.setAttribute('stroke','var(--accent)');r.setAttribute('stroke-dasharray','5');r.setAttribute('fill','var(--card)');r.setAttribute('fill-opacity','1');r.setAttribute('stroke-width','3');
-    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    const t=document.createElementNS(NS,'text');
     t.setAttribute('class','dz');t.setAttribute('x',33);t.setAttribute('y',39);t.setAttribute('font-size',24);t.setAttribute('font-weight','700');t.setAttribute('fill','var(--accent)');t.setAttribute('text-anchor','middle');t.style.pointerEvents='none';t.textContent='?';
     dz.appendChild(t);return;
   }
   const ok=state==='ok';
   r.removeAttribute('class');r.removeAttribute('stroke-dasharray');r.setAttribute('stroke','none');
   r.setAttribute('fill',ok?'var(--in1)':'var(--accent)');r.setAttribute('fill-opacity','.14');
-  const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','dz');g.style.pointerEvents='none';
+  const g=document.createElementNS(NS,'g');g.setAttribute('class','dz');g.style.pointerEvents='none';
   g.innerHTML=buildGate(gate,66,60,+dz.dataset.ar,ok?'var(--in1)':'var(--accent)');
   dz.appendChild(g);
+}
+
+// ---- 값이 선을 따라 흘러 게이트에서 합쳐지는 애니메이션 ----
+let vals=[],shownKey=[],running=false,epoch=0;
+const srcVal=r=>r[0]==='i'?Q[qi].ins[+r.slice(1)]:vals[+r.slice(1)];
+function calc(){
+  const T=TPL[Q[qi].t];vals=[];
+  T.slots.forEach((sl,k)=>{
+    const vs=sl.src.map(srcVal);
+    vals[k]=(placed[k]&&vs.every(v=>v!=null))?fn(placed[k],vs[0],vs.length>1?vs[1]:vs[0]):null;
+  });
+}
+function refresh(){
+  calc();const st=$('stage');
+  TPL[Q[qi].t].slots.forEach((sl,k)=>{
+    const key=vals[k]==null?null:placed[k]+vals[k];
+    if(shownKey[k]&&shownKey[k]!==key){const e=st.querySelector(`.vl[data-k="${k}"]`);if(e)e.remove();shownKey[k]=null;}
+  });
+  pump();
+}
+function pump(){
+  if(running)return;
+  const T=TPL[Q[qi].t],my=epoch;
+  const k=T.slots.findIndex((sl,k)=>vals[k]!=null&&!shownKey[k]&&sl.src.every(r=>r[0]==='i'||shownKey[+r.slice(1)]));
+  if(k<0){if(!locked&&placed.every(Boolean)&&shownKey.every(Boolean))check();return;}
+  running=true;const g=placed[k],v=vals[k];
+  fly(k,my,()=>{
+    if(my!==epoch)return;
+    running=false;calc();
+    if(placed[k]===g&&vals[k]===v){addLabel(k,v);shownKey[k]=g+v;}
+    refresh();
+  });
+}
+function fly(k,my,done){
+  const sl=TPL[Q[qi].t].slots[k],svg=$('stage').querySelector('svg');
+  const cx=sl.x+33,cy=sl.y+30,reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const toks=sl.src.map((r,j)=>{
+    const p=document.createElementNS(NS,'path');p.setAttribute('d',wd(PT[r],[sl.x,pinY(sl,j)])+`L${cx} ${cy}`);p.setAttribute('fill','none');p.setAttribute('stroke','none');svg.appendChild(p);
+    const v=srcVal(r),g=document.createElementNS(NS,'g');g.style.pointerEvents='none';
+    g.innerHTML=`<circle r="12" fill="${v?'var(--in1)':'var(--card)'}" stroke="${v?'var(--in1)':'var(--muted)'}" stroke-width="2"/><text y="6" text-anchor="middle" font-size="16" font-weight="700" fill="${v?'var(--on)':'var(--muted)'}">${v}</text>`;
+    svg.appendChild(g);return{p,g,len:p.getTotalLength()};
+  });
+  const D=reduce?1:1100,t0=performance.now();
+  (function step(now){
+    if(my!==epoch)return;
+    const t=Math.min(1,Math.max(0,(now-t0)/D));
+    toks.forEach(o=>{const pt=o.p.getPointAtLength(o.len*t);o.g.setAttribute('transform',`translate(${pt.x},${pt.y})`+(t>.8?` scale(${.4+(1-t)/.2*.6})`:''));});
+    if(t<1)requestAnimationFrame(step);
+    else{toks.forEach(o=>{o.p.remove();o.g.remove();});done();}
+  })(t0);
+}
+function addLabel(k,v){
+  const sl=TPL[Q[qi].t].slots[k],svg=$('stage').querySelector('svg');
+  const g=document.createElementNS(NS,'g');g.setAttribute('class','vl');g.dataset.k=k;g.style.pointerEvents='none';
+  g.setAttribute('transform',`translate(${sl.x+30},${sl.y+30})`);
+  g.innerHTML=`<g class="pop" style="transform-box:fill-box;transform-origin:center"><rect x="-15" y="-10" width="30" height="21" rx="7" fill="${v?'var(--in1)':'var(--card)'}" stroke="${v?'var(--in1)':'var(--line)'}" stroke-width="2"/><text y="6" text-anchor="middle" font-size="16" font-weight="700" fill="${v?'var(--on)':'var(--muted)'}">${v}</text></g>`;
+  svg.appendChild(g);
 }
 
 // ---- 게임 흐름 ----
 let Q=[],qi=0,placed=[],sel=null,locked=false,hintN=0;
 const $=id=>document.getElementById(id);
-function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));$(id).classList.add('on');if(id!=='s-quiz')hideTable();}
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));$(id).classList.add('on');
+  if(id!=='s-quiz')hideTable();
+  if(id==='s-intro')$('go').textContent=Q.length?'이어서 풀기 ▶':'문제 풀기 🚀';
+}
+function resume(){if(Q.length)show('s-quiz');else startLevel();}   // 풀던 문제가 있으면 그대로 이어서
 function startLevel(){
   const seen=new Set();
-  Q=Array.from({length:L.n},(_,i)=>i===L.n-1?makeQ(seen,L.last,L.maxLast):makeQ(seen,L.tpls,L.max));qi=0;show('s-quiz');load();
+  Q=LV.map((tp,i)=>makeQ(seen,tp,MAXS[i],i===4?2:0));qi=0;show('s-quiz');load();
 }
 function load(){
   const q=Q[qi],T=TPL[q.t];
+  epoch++;running=false;vals=[];shownKey=new Array(T.slots.length).fill(null);
   $('step').textContent=`${qi+1} / ${Q.length}`;$('bar').style.width=(qi/Q.length*100)+'%';
   $('ask').innerHTML=`빈칸을 채워서 결과를 <b class="${q.out?'':'z'}">${q.out}</b> 으로 만드세요`;
   $('stage').innerHTML=renderCircuit(q);
   $('stage').querySelectorAll('.dropzone').forEach(d=>drawSlot(d,null));
   placed=new Array(T.slots.length).fill(null);locked=false;sel=null;$('stage').classList.remove('armed');
-  hintN=0;$('hbox').style.display='none';$('hbox').innerHTML='';$('hbtn').disabled=false;$('hbtn').textContent='💡 힌트';
+  hintN=0;$('hbox').style.display='none';$('hbox').innerHTML='';$('hbtn').disabled=qi===Q.length-1;$('hbtn').textContent=qi===Q.length-1?'🔒 힌트 잠김':'💡 힌트';
   hideTable();
   $('fb').textContent='';updHint();renderOpts(q);
 }
 function showHint(){
-  const q=Q[qi];if(locked||hintN>=q.ans.length)return;
+  const q=Q[qi];if(locked||qi===Q.length-1||hintN>=q.ans.length)return;
   hintN++;
   const box=$('hbox');box.style.display='block';
   box.innerHTML='💡 이 순서로 넣으면 정답이에요<br>'+q.ans.slice(0,hintN).map((g,i)=>`${TPL[q.t].slots[i].name} 칸 → <b>${g}</b>`).join('<br>')
@@ -222,21 +308,18 @@ function showHint(){
 }
 const mq=window.matchMedia('(max-width:600px)');
 let ttGate=null;
-// PC: 게임 창 오른쪽 바깥 / 모바일: 회로 바로 아래(회로 크기를 줄이지 않음)
 function placeTT(){const t=$('tt');if(mq.matches)$('stage').after(t);else document.querySelector('.wrap').appendChild(t);}
 function showTable(g){
   ttGate=g;placeTT();
-  const rows=[[0,0],[0,1],[1,0],[1,1]],o=rows.map(r=>fn(g,r[0],r[1]));
-  let tbl;
-  if(mq.matches){   // 모바일: 가로로 눕힌 표
-    tbl='<table>'+
-      `<tr><th>입력</th>${rows.map(r=>`<td>${r[0]}</td>`).join('')}</tr>`+
-      `<tr><th>입력</th>${rows.map(r=>`<td>${r[1]}</td>`).join('')}</tr>`+
-      `<tr><th>출력</th>${o.map(v=>`<td class="${v?'o1':''}">${v}</td>`).join('')}</tr></table>`;
+  const rows=g==='NOT'?[[0],[1]]:[[0,0],[0,1],[1,0],[1,1]],o=rows.map(r=>fn(g,r[0],r[1])),n=rows[0].length;
+  if(mq.matches){
+    let tbl='<table>';
+    for(let j=0;j<n;j++)tbl+=`<tr><th>입력</th>${rows.map(r=>`<td>${r[j]}</td>`).join('')}</tr>`;
+    tbl+=`<tr><th>출력</th>${o.map(v=>`<td class="${v?'o1':''}">${v}</td>`).join('')}</tr></table>`;
     $('tt').innerHTML=`<div class="nm">${icon(g,'ico')}<strong>${g}</strong></div>${tbl}`;
   }else{
-    const head='<tr><th colspan="2">입력</th><th>출력</th></tr>';
-    const body=rows.map((r,i)=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="${o[i]?'o1':''}">${o[i]}</td></tr>`).join('');
+    const head=`<tr><th colspan="${n}">입력</th><th>출력</th></tr>`;
+    const body=rows.map((r,i)=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}<td class="${o[i]?'o1':''}">${o[i]}</td></tr>`).join('');
     $('tt').innerHTML=`${icon(g,'ico')}<strong>${g}</strong><table>${head}${body}</table>`;
   }
   $('tt').classList.add('on');
@@ -279,7 +362,7 @@ function bindDrag(it,g){
     };
     const mv=ev=>{
       const far=Math.hypot(ev.clientX-sx,ev.clientY-sy)>8;
-      if(!ready){if(far)clearTimeout(timer);return;}   // 0.2초 전에 움직이면 스크롤로 넘김
+      if(!ready){if(far)clearTimeout(timer);return;}
       if(!moved&&far){moved=true;ghost=it.cloneNode(true);ghost.className='opt ghost';document.body.appendChild(ghost);}
       if(moved){ghost.style.left=ev.clientX+'px';ghost.style.top=ev.clientY+'px';hover(dzAt(ev.clientX,ev.clientY));}
     };
@@ -288,7 +371,7 @@ function bindDrag(it,g){
       if(moved){if(dz)place(+dz.dataset.i,g);return;}
       selectGate(it,g);
     };
-    const cn=()=>end();   // 스크롤이 시작되면 pointercancel로 정리됨
+    const cn=()=>end();
     it.addEventListener('pointermove',mv);it.addEventListener('pointerup',up);it.addEventListener('pointercancel',cn);
   });
 }
@@ -297,25 +380,29 @@ function slotAct(dz){
   if(!dz||locked)return;
   const i=+dz.dataset.i;
   if(sel){const g=sel;clearSel();place(i,g);}
-  else if(placed[i]){placed[i]=null;drawSlot(dz,null);updHint();}
+  else if(placed[i]){placed[i]=null;drawSlot(dz,null);updHint();refresh();}
 }
 $('stage').addEventListener('click',e=>slotAct(e.target.closest&&e.target.closest('.dropzone')));
 function place(i,g){
   if(locked)return;
   const dz=$('stage').querySelector(`.dropzone[data-i="${i}"]`),fb=$('fb');
+  const one=+dz.dataset.ar===1;
+  if((g==='NOT')!==one){   // NOT은 입력선 1개 칸에만, 나머지는 2개 칸에만
+    fb.style.color='var(--bad)';fb.textContent=g==='NOT'?'❌ 이 칸은 입력이 2개라서 NOT은 들어갈 수 없어요':'❌ 이 칸은 입력이 1개뿐이라서 이 게이트는 들어갈 수 없어요';return;
+  }
   fb.textContent='';placed[i]=g;drawSlot(dz,g,'p');updHint();
-  if(placed.every(Boolean))check();
+  refresh();   // 값이 흘러간 뒤 모든 칸이 차 있으면 자동으로 채점
 }
 function check(){
   const q=Q[qi],stage=$('stage'),fb=$('fb');locked=true;
   const dzs=[...stage.querySelectorAll('.dropzone')];
-  if(evalQ(q.t,q.ins,placed)===q.out){   // 결과값이 맞으면 어떤 조합이든 정답
+  if(evalQ(q.t,q.ins,placed)===q.out){
     dzs.forEach((d,i)=>drawSlot(d,placed[i],'ok'));
     fb.style.color='var(--in1)';fb.textContent='✅ 정답입니다!'+(q.sols>1?' (정답이 여러 개인 문제였어요)':'');
-    setTimeout(()=>{qi++;if(qi<Q.length)load();else{$('res-text').textContent='모든 문제를 해결했어요.';show('s-result');}},1000);
+    setTimeout(()=>{qi++;if(qi<Q.length)load();else{Q=[];$('res-text').textContent='모든 문제를 해결했어요.';show('s-result');}},1000);
   }else{
     stage.classList.add('shake');fb.style.color='var(--bad)';fb.textContent='❌ 결과가 맞지 않아요. 다시 시도해보세요!';
-    setTimeout(()=>{stage.classList.remove('shake');dzs.forEach(d=>drawSlot(d,null));placed=new Array(placed.length).fill(null);fb.textContent='';updHint();locked=false;},900);
+    setTimeout(()=>{stage.classList.remove('shake');dzs.forEach(d=>drawSlot(d,null));placed=new Array(placed.length).fill(null);refresh();fb.textContent='';updHint();locked=false;},1400);
   }
 }
 </script>
