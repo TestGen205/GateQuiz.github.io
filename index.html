@@ -10,7 +10,12 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1e1e2e;--card:#252538;--text:#cdd6f4;--muted:#a6adc8;--accent:#cba6f7;--btn:#89b4fa;--wire:#89b4fa;--in1:#a6e3a1;--bad:#f38ba8;--panel:#11111b;--line:#45475a;--on:#11111b}}
 :root[data-theme="dark"]{--bg:#1e1e2e;--card:#252538;--text:#cdd6f4;--muted:#a6adc8;--accent:#cba6f7;--btn:#89b4fa;--wire:#89b4fa;--in1:#a6e3a1;--bad:#f38ba8;--panel:#11111b;--line:#45475a;--on:#11111b}
 *{box-sizing:border-box}
-body{margin:0;padding:12px;font-family:system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;display:flex;justify-content:center;align-items:center;-webkit-tap-highlight-color:transparent}
+/* 수정: 터치패드 스와이프 뒤로가기/당겨서 새로고침 방지 */
+html,body{overscroll-behavior:none}
+body{margin:0;padding:12px;font-family:system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100dvh;display:flex;justify-content:center;align-items:center;-webkit-tap-highlight-color:transparent;
+ /* 수정: 드래그할 때 파란 선택 영역이 생기지 않게 */
+ user-select:none;-webkit-user-select:none}
+svg,.opt,.ico{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
 .game{flex:1 1 0;min-width:0;max-width:900px;background:var(--card);border-radius:18px;padding:22px 16px;box-shadow:0 10px 30px rgba(0,0,0,.2);text-align:center}
 .screen{display:none}.screen.on{display:block}
 h2{color:var(--accent);margin:.2em 0 .5em;font-size:1.35rem}
@@ -325,7 +330,9 @@ function showTable(g){
   $('tt').classList.add('on');
 }
 function hideTable(){ttGate=null;$('tt').classList.remove('on');}
-mq.addEventListener('change',()=>{if(ttGate)showTable(ttGate);});
+// 수정: 구형 Safari 호환 (addEventListener 미지원 시 addListener 사용)
+const onMq=()=>{if(ttGate)showTable(ttGate);};
+if(mq.addEventListener)mq.addEventListener('change',onMq);else if(mq.addListener)mq.addListener(onMq);
 $('tt').addEventListener('click',hideTable);
 function updHint(){const n=placed.length;$('hint').textContent=n>1?`${placed.filter(Boolean).length} / ${n} 칸 채움`:'';}
 function selectGate(it,g){
@@ -346,7 +353,9 @@ function hover(dz){document.querySelectorAll('.dropzone.hover').forEach(d=>d.cla
 // 마우스: 바로 드래그 / 터치: 0.2초 길게 누른 뒤 끌면 드래그, 바로 밀면 페이지 스크롤
 function bindDrag(it,g){
   it.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;   // 수정: 왼쪽 버튼(또는 터치)일 때만 드래그 시작
     if(locked)return;
+    e.preventDefault();       // 수정: 브라우저 기본 드래그/텍스트 선택 방지
     const touch=e.pointerType==='touch';
     const sx=e.clientX,sy=e.clientY;
     let ghost=null,moved=false,ready=!touch,timer=null;
@@ -405,6 +414,22 @@ function check(){
     setTimeout(()=>{stage.classList.remove('shake');dzs.forEach(d=>drawSlot(d,null));placed=new Array(placed.length).fill(null);refresh();fb.textContent='';updHint();locked=false;},1400);
   }
 }
+
+// ================= 실수로 페이지에서 나가지는 것 방지 =================
+// 1) 마우스 옆 버튼(뒤로 3번 / 앞으로 4번) 차단
+['mousedown','mouseup','pointerdown','pointerup','auxclick'].forEach(t=>
+  window.addEventListener(t,e=>{if(e.button===3||e.button===4){e.preventDefault();e.stopPropagation();}},true));
+// 2) 마우스 드라이버가 보내는 Alt+←/→ 차단
+window.addEventListener('keydown',e=>{if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))e.preventDefault();});
+// 3) 게이트 길게 누를 때 나오는 메뉴, 브라우저 기본 드래그, 텍스트 선택 차단
+document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.opt'))e.preventDefault();});
+document.addEventListener('dragstart',e=>e.preventDefault());
+document.addEventListener('selectstart',e=>e.preventDefault());
+// 4) 최후의 수단: 뒤로가기가 눌려도 같은 페이지에 머물기 (file:// 에서는 실패할 수 있어 try/catch)
+try{
+  history.pushState(null,'',location.href);
+  window.addEventListener('popstate',()=>history.pushState(null,'',location.href));
+}catch(_){}
 </script>
 </body>
 </html>
